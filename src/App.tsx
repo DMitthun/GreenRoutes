@@ -54,6 +54,10 @@ export default function App() {
     lat: 12.9254,
     lng: 77.5938
   });
+  const [originInput, setOriginInput] = useState(origin.name);
+  const [destinationInput, setDestinationInput] = useState('');
+  const [placeSearchBusy, setPlaceSearchBusy] = useState<'origin' | 'destination' | null>(null);
+  const [placeSearchError, setPlaceSearchError] = useState('');
   const [destination, setDestination] = useState<GeoPoint>({
     name: 'College Campus (RVCE / Bengaluru Tech Hub)',
     lat: 12.9237,
@@ -93,11 +97,43 @@ export default function App() {
         if (data?.hackathon?.demoScenario) {
           setOrigin(data.hackathon.demoScenario.origin);
           setDestination(data.hackathon.demoScenario.destination);
+          setOriginInput(data.hackathon.demoScenario.origin.name);
+          setDestinationInput(data.hackathon.demoScenario.destination.name);
           setDistanceKm(data.hackathon.demoScenario.distanceKm);
         }
       })
       .catch(() => showToast('Start backend server on :4000 for live JSON persistence'));
   }, []);
+
+  useEffect(() => setOriginInput(origin.name), [origin.name]);
+  useEffect(() => setDestinationInput(destination.name), [destination.name]);
+
+  const findTypedPlace = async (target: 'origin' | 'destination') => {
+    const query = (target === 'origin' ? originInput : destinationInput).trim();
+    if (!query) {
+      setPlaceSearchError(`Enter a ${target === 'origin' ? 'pickup' : 'destination'} place first.`);
+      return;
+    }
+    setPlaceSearchBusy(target);
+    setPlaceSearchError('');
+    try {
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`);
+      if (!response.ok) throw new Error('Place search is temporarily unavailable. Please try again.');
+      const matches = await response.json();
+      if (!matches.length) throw new Error(`We couldn’t find “${query}”. Try adding a city or area.`);
+      const match = matches[0];
+      const point: GeoPoint = {
+        name: match.display_name.split(',').slice(0, 3).join(','),
+        lat: Number(match.lat),
+        lng: Number(match.lon)
+      };
+      if (target === 'origin') setOrigin(point); else setDestination(point);
+    } catch (error) {
+      setPlaceSearchError(error instanceof Error ? error.message : 'Could not find that place.');
+    } finally {
+      setPlaceSearchBusy(null);
+    }
+  };
 
   // Recalculate whenever parameters change
   const runCalculation = async (overrideDist?: number) => {
@@ -543,16 +579,27 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="gm-od-box">
-                  <div>
-                    <div className="gm-od-title">{origin.name}</div>
-                    <div className="gm-od-sub">Origin</div>
+                <div className="gm-trip-entry">
+                  <div className="gm-trip-entry-heading">
+                    <span className="gm-trip-route-icon"><span /></span>
+                    <div><strong>Where are you going?</strong><small>Enter a pickup and destination</small></div>
                   </div>
-                  <span className="gm-arrow">→</span>
-                  <div>
-                    <div className="gm-od-title">{destination.name}</div>
-                    <div className="gm-od-sub">Destination</div>
-                  </div>
+                  <form className="gm-trip-fields" onSubmit={(event) => { event.preventDefault(); void findTypedPlace('origin'); void findTypedPlace('destination'); }}>
+                    <label className="gm-trip-field">
+                      <span className="gm-trip-dot pickup-dot" />
+                      <span className="gm-trip-field-copy"><small>FROM</small><input aria-label="Pickup location" placeholder="Pickup location" value={originInput} onChange={(event) => setOriginInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void findTypedPlace('origin'); } }} /></span>
+                      <button type="button" className="gm-trip-set" onClick={() => void findTypedPlace('origin')} disabled={placeSearchBusy === 'origin'}>{placeSearchBusy === 'origin' ? 'Finding…' : 'Set'}</button>
+                    </label>
+                    <div className="gm-trip-connector" />
+                    <label className="gm-trip-field">
+                      <span className="gm-trip-dot destination-dot" />
+                      <span className="gm-trip-field-copy"><small>TO</small><input aria-label="Destination location" placeholder="Where to?" value={destinationInput} onChange={(event) => setDestinationInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void findTypedPlace('destination'); } }} /></span>
+                      <button type="button" className="gm-trip-set" onClick={() => void findTypedPlace('destination')} disabled={placeSearchBusy === 'destination'}>{placeSearchBusy === 'destination' ? 'Finding…' : 'Set'}</button>
+                    </label>
+                    <button type="submit" className="gm-trip-go" disabled={placeSearchBusy !== null}>{placeSearchBusy ? 'Finding places…' : 'Show my route'}</button>
+                  </form>
+                  <div className="gm-trip-current"><span>{origin.name}</span><b>→</b><span>{destination.name}</span></div>
+                  {placeSearchError && <div className="gm-trip-error" role="status">{placeSearchError}</div>}
                 </div>
 
                 <div className="gm-field">
