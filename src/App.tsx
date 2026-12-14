@@ -408,6 +408,38 @@ export default function App() {
 
   return (
     <div className={`gm-app ${darkMode ? 'dark' : ''}`}>
+      <div className="gm-world-backdrop" aria-hidden="true">
+        <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <radialGradient id="worldGlow"><stop offset="0" stopColor="#45e6c2" stopOpacity=".55" /><stop offset="1" stopColor="#45e6c2" stopOpacity="0" /></radialGradient>
+            <linearGradient id="routeGlow" x1="0" x2="1"><stop stopColor="#22d3ee" /><stop offset=".52" stopColor="#59f0b8" /><stop offset="1" stopColor="#8bffcf" /></linearGradient>
+          </defs>
+          <g className="gm-world-grid">
+            <path d="M104 247 C168 149 261 148 316 181 C369 213 365 272 330 299 C299 322 309 366 270 384 C228 404 190 372 161 346 C128 317 75 301 104 247Z" />
+            <path d="M298 402 C337 394 375 414 390 451 C406 490 383 543 373 576 C362 617 339 671 312 665 C285 660 290 608 274 574 C256 535 242 492 263 459 C275 439 267 414 298 402Z" />
+            <path d="M600 236 C630 208 668 216 685 234 C708 259 693 283 672 292 C647 304 622 286 606 278Z" />
+            <path d="M645 312 C680 290 730 299 752 332 C777 369 759 425 742 462 C727 497 709 552 678 543 C650 533 642 481 625 447 C608 413 603 371 620 342 C626 331 634 320 645 312Z" />
+            <path d="M711 220 C773 184 849 193 900 210 C951 227 993 203 1047 224 C1100 244 1170 250 1193 286 C1217 321 1172 347 1136 338 C1098 329 1072 360 1034 348 C993 336 974 316 944 334 C911 352 884 332 860 311 C835 290 795 307 770 284 C747 263 701 258 711 220Z" />
+            <path d="M1020 411 C1051 387 1094 397 1119 422 C1145 449 1167 470 1152 498 C1136 526 1093 518 1067 500 C1038 482 1000 447 1020 411Z" />
+            <path d="M1172 568 C1207 551 1248 565 1267 589 C1282 610 1266 636 1239 641 C1207 646 1171 623 1157 601 C1147 584 1156 576 1172 568Z" />
+            <path d="M1200 337 C1220 321 1243 327 1250 344 C1258 364 1241 384 1222 381 C1204 378 1188 354 1200 337Z" />
+          </g>
+          <g className="gm-world-links">
+            <path d="M171 280 Q382 108 623 265 T1030 270 T1217 355" />
+            <path d="M321 522 Q493 412 678 390 T1062 455 T1208 600" />
+            <path d="M623 265 Q693 348 678 390 T810 520" />
+            <path d="M826 245 Q890 364 1062 455 T1217 355" />
+          </g>
+          <path className="gm-world-route" d="M171 280 C320 190 438 179 560 240 S744 390 856 355 S1050 332 1217 355" />
+          <g className="gm-world-nodes">
+            <circle cx="171" cy="280" r="7" /><circle cx="321" cy="522" r="5" /><circle cx="560" cy="240" r="6" />
+            <circle cx="623" cy="265" r="5" /><circle cx="678" cy="390" r="7" /><circle cx="826" cy="245" r="5" />
+            <circle cx="856" cy="355" r="6" /><circle cx="1030" cy="270" r="5" /><circle cx="1062" cy="455" r="7" />
+            <circle cx="1217" cy="355" r="8" /><circle cx="1208" cy="600" r="5" />
+          </g>
+        </svg>
+        <div className="gm-world-scan" />
+      </div>
       {/* Left Sidebar (matches reference layout & subtags) */}
       <aside className="gm-sidebar">
         <div className="gm-brand">
