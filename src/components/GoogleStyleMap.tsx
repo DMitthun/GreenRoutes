@@ -47,6 +47,34 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
     source: 'OSRM Live Road Network'
   });
   const [loadingRoute, setLoadingRoute] = useState(false);
+  const [originQuery, setOriginQuery] = useState(origin.name);
+  const [destinationQuery, setDestinationQuery] = useState(destination.name);
+  const [searching, setSearching] = useState<'origin' | 'destination' | null>(null);
+  const [placeError, setPlaceError] = useState('');
+
+  useEffect(() => setOriginQuery(origin.name), [origin.name]);
+  useEffect(() => setDestinationQuery(destination.name), [destination.name]);
+
+  const searchPlace = async (target: 'origin' | 'destination') => {
+    const query = target === 'origin' ? originQuery.trim() : destinationQuery.trim();
+    if (!query) return;
+    setSearching(target);
+    setPlaceError('');
+    try {
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`);
+      if (!response.ok) throw new Error('Location search is temporarily unavailable.');
+      const results = await response.json();
+      if (!results.length) throw new Error(`No matching place found for “${query}”.`);
+      const place = results[0];
+      const point: GeoPoint = { name: place.display_name.split(',').slice(0, 2).join(','), lat: Number(place.lat), lng: Number(place.lon) };
+      if (target === 'origin') onSelectOrigin(point); else onSelectDestination(point);
+      mapInstanceRef.current?.flyTo([point.lat, point.lng], 13);
+    } catch (error) {
+      setPlaceError(error instanceof Error ? error.message : 'Could not find that location.');
+    } finally {
+      setSearching(null);
+    }
+  };
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -171,6 +199,38 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
             (c: [number, number]) => [c[1], c[0]]
           );
 
+          // Query OpenStreetMap for fuel and EV charging stops near the actual road route.
+          const lats = coords.map(([lat]) => lat);
+          const lngs = coords.map(([, lng]) => lng);
+          const south = Math.min(...lats), north = Math.max(...lats);
+          const west = Math.min(...lngs), east = Math.max(...lngs);
+          const overpassQuery = `[out:json][timeout:20];(nwr[amenity~"^(fuel|charging_station)$"](${south},${west},${north},${east}););out center tags;`;
+          fetch('https://overpass-api.de/api/interpreter', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: `data=${encodeURIComponent(overpassQuery)}`
+          }).then((response) => response.json()).then((places) => {
+            if (cancelled) return;
+            const nearRoute = (lat: number, lng: number) => coords.some(([routeLat, routeLng]) =>
+              map.distance([lat, lng], [routeLat, routeLng]) < 550
+            );
+            (places.elements || []).forEach((place: any) => {
+              const lat = place.lat ?? place.center?.lat;
+              const lng = place.lon ?? place.center?.lon;
+              if (typeof lat !== 'number' || typeof lng !== 'number' || !nearRoute(lat, lng)) return;
+              const isFuel = place.tags?.amenity === 'fuel';
+              const title = place.tags?.name || (isFuel ? 'Petrol station' : 'EV charging station');
+              const icon = L.divIcon({ className: 'route-poi-icon', html: `<span>${isFuel ? '⛽' : '⚡'}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+              const popup = document.createElement('div');
+              const name = document.createElement('strong');
+              name.textContent = title;
+              const kind = document.createElement('div');
+              kind.textContent = isFuel ? 'Petrol station near route' : 'EV charger near route';
+              popup.append(name, kind);
+              L.marker([lat, lng], { icon, title }).bindPopup(popup).addTo(group);
+            });
+          }).catch(() => { /* Nearby places are optional if the public map service is busy. */ });
+
           // Bus shortest road corridor (slightly offset / transit corridor path)
           const busCoords: [number, number][] = data.routes[1]?.geometry?.coordinates
             ? data.routes[1].geometry.coordinates.map((c: [number, number]) => [c[1], c[0]])
@@ -271,10 +331,18 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
       <div className="gm-map-topbar">
         <div className="gm-map-pill">
           <Compass size={14} />
-          <span>
-            Click map to set <strong>{pickTarget === 'origin' ? 'A (Origin)' : 'B (Campus)'}</strong>
-          </span>
+          <span>Click map to place <strong>{pickTarget === 'origin' ? 'A (Origin)' : 'B (Destination)'}</strong></span>
         </div>
+
+        <form className="gm-place-search" onSubmit={(e) => { e.preventDefault(); void searchPlace('origin'); }}>
+          <label>From<input aria-label="From location" value={originQuery} onChange={(e) => setOriginQuery(e.target.value)} placeholder="Search starting point" /></label>
+          <button type="submit" disabled={searching !== null}>{searching === 'origin' ? 'Searching…' : 'Set origin'}</button>
+        </form>
+        <form className="gm-place-search" onSubmit={(e) => { e.preventDefault(); void searchPlace('destination'); }}>
+          <label>To<input aria-label="To location" value={destinationQuery} onChange={(e) => setDestinationQuery(e.target.value)} placeholder="Search destination" /></label>
+          <button type="submit" disabled={searching !== null}>{searching === 'destination' ? 'Searching…' : 'Set destination'}</button>
+        </form>
+        {placeError && <div className="gm-place-error" role="status">{placeError}</div>}
 
         <div className="gm-map-actions">
           <button
@@ -296,6 +364,7 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
 
       {/* Actual interactive map canvas */}
       <div ref={mapContainerRef} className="gm-map-canvas" />
+      <div className="gm-poi-legend"><span>⛽ Petrol station</span><span>⚡ EV charger</span></div>
 
       {/* Floating Route & Mode Callout Badges (matches Google Maps + reference card) */}
       <div className="gm-map-badges">
