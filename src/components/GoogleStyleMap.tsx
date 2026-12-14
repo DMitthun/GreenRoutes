@@ -220,12 +220,17 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
               if (typeof lat !== 'number' || typeof lng !== 'number' || !nearRoute(lat, lng)) return;
               const isFuel = place.tags?.amenity === 'fuel';
               const title = place.tags?.name || (isFuel ? 'Petrol station' : 'EV charging station');
-              const icon = L.divIcon({ className: 'route-poi-icon', html: `<span>${isFuel ? '⛽' : '⚡'}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+              const iconColor = isFuel ? '#dc2626' : '#15803d';
+              const icon = L.divIcon({
+                className: 'route-poi-icon',
+                html: `<span style="display:grid;place-items:center;width:30px;height:30px;border:2px solid #fff;border-radius:50%;background:${iconColor};color:#fff;font-size:16px;line-height:1;box-shadow:0 2px 7px rgba(0,0,0,.4)">${isFuel ? '⛽' : '⚡'}</span>`,
+                iconSize: [30, 30], iconAnchor: [15, 15]
+              });
               const popup = document.createElement('div');
               const name = document.createElement('strong');
               name.textContent = title;
               const kind = document.createElement('div');
-              kind.textContent = isFuel ? 'Petrol station near route' : 'EV charger near route';
+              kind.textContent = isFuel ? 'Petrol / diesel station near selected route' : 'EV charging station near selected route';
               popup.append(name, kind);
               L.marker([lat, lng], { icon, title }).bindPopup(popup).addTo(group);
             });
@@ -335,11 +340,11 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
         </div>
 
         <form className="gm-place-search" onSubmit={(e) => { e.preventDefault(); void searchPlace('origin'); }}>
-          <label>From<input aria-label="From location" value={originQuery} onChange={(e) => setOriginQuery(e.target.value)} placeholder="Search starting point" /></label>
+          <label>From<input type="search" aria-label="From location" autoComplete="street-address" required value={originQuery} onChange={(e) => setOriginQuery(e.target.value)} placeholder="Type a place or address" /></label>
           <button type="submit" disabled={searching !== null}>{searching === 'origin' ? 'Searching…' : 'Set origin'}</button>
         </form>
         <form className="gm-place-search" onSubmit={(e) => { e.preventDefault(); void searchPlace('destination'); }}>
-          <label>To<input aria-label="To location" value={destinationQuery} onChange={(e) => setDestinationQuery(e.target.value)} placeholder="Search destination" /></label>
+          <label>To<input type="search" aria-label="To location" autoComplete="street-address" required value={destinationQuery} onChange={(e) => setDestinationQuery(e.target.value)} placeholder="Type a place or address" /></label>
           <button type="submit" disabled={searching !== null}>{searching === 'destination' ? 'Searching…' : 'Set destination'}</button>
         </form>
         {placeError && <div className="gm-place-error" role="status">{placeError}</div>}
@@ -364,7 +369,7 @@ export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
 
       {/* Actual interactive map canvas */}
       <div ref={mapContainerRef} className="gm-map-canvas" />
-      <div className="gm-poi-legend"><span>⛽ Petrol station</span><span>⚡ EV charger</span></div>
+      <div className="gm-poi-legend"><span><i className="fuel-dot">⛽</i> Petrol / diesel</span><span><i className="ev-dot">⚡</i> EV charger</span></div>
 
       {/* Floating Route & Mode Callout Badges (matches Google Maps + reference card) */}
       <div className="gm-map-badges">
