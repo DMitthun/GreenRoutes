@@ -1,0 +1,198 @@
+{
+  "hackathon": {
+    "event": "Event 4 — Code the Shift",
+    "track": "Mini Hackathon | SDG 13 — Climate Action",
+    "problemNumber": 1,
+    "problemTitle": "Compare Your Commute",
+    "defaultDistanceKm": 10.0,
+    "demoScenario": {
+      "origin": {
+        "name": "Home (Jayanagar 4th Block, Bengaluru)",
+        "lat": 12.9254,
+        "lng": 77.5938
+      },
+      "destination": {
+        "name": "College Campus (RVCE / Bengaluru Tech Hub)",
+        "lat": 12.9237,
+        "lng": 77.4987
+      },
+      "distanceKm": 10.0
+    }
+  },
+  "emissionFactorsKgPerKm": {
+    "car_petrol": {
+      "id": "car_petrol",
+      "label": "Car (Petrol Solo)",
+      "category": "car",
+      "kgPerKm": 0.182,
+      "speedKmh": 24,
+      "baseFareInr": 65,
+      "perKmFareInr": 18.5,
+      "color": "#ea4335",
+      "badge": "Highest Footprint"
+    },
+    "car_ev": {
+      "id": "car_ev",
+      "label": "Car (EV / Electric)",
+      "category": "ev_car",
+      "kgPerKm": 0.052,
+      "speedKmh": 25,
+      "baseFareInr": 55,
+      "perKmFareInr": 15.0,
+      "color": "#0d9488",
+      "badge": "Low-Carbon EV"
+    },
+    "bus_diesel": {
+      "id": "bus_diesel",
+      "label": "Bus (BMTC Standard Transit)",
+      "category": "bus",
+      "kgPerKm": 0.068,
+      "speedKmh": 17.1,
+      "baseFareInr": 10,
+      "perKmFareInr": 2.0,
+      "color": "#f9ab00",
+      "badge": "Medium Footprint"
+    },
+    "bus_ev_blr": {
+      "id": "bus_ev_blr",
+      "label": "Bus (Bengaluru EV Switch / BMTC E-Bus)",
+      "category": "ev_bus",
+      "kgPerKm": 0.022,
+      "speedKmh": 18.5,
+      "baseFareInr": 12,
+      "perKmFareInr": 2.2,
+      "color": "#059669",
+      "badge": "Eco EV Transit"
+    },
+    "metro": {
+      "id": "metro",
+      "label": "Metro (Namma Metro Rapid Transit)",
+      "category": "metro",
+      "kgPerKm": 0.024,
+      "speedKmh": 30,
+      "baseFareInr": 10,
+      "perKmFareInr": 1.5,
+      "color": "#1a73e8",
+      "badge": "Lowest Carbon • Fast"
+    }
+  },
+  "fuelMultipliers": {
+    "petrol_compact": { "label": "Petrol, Compact, 1.2L", "factor": 1.0 },
+    "petrol_sedan": { "label": "Petrol, Sedan, 1.5L", "factor": 1.18 },
+    "diesel_suv": { "label": "Diesel, SUV / MUV", "factor": 1.32 },
+    "ev_grid": { "label": "Electric Vehicle (India Grid Mix)", "factor": 0.285 }
+  },
+  "carpoolDivisors": {
+    "solo": { "label": "Solo passenger (1 rider)", "divisor": 1 },
+    "duo": { "label": "Carpool / Shared (2 riders)", "divisor": 2 },
+    "squad": { "label": "Student Carpool (3 riders)", "divisor": 3 }
+  },
+  "gridMultipliers": {
+    "standard_grid": { "label": "Standard Rail / City Grid", "factor": 1.0 },
+    "clean_solar_mix": { "label": "High Renewable / Solar Mix", "factor": 0.55 }
+  },
+  "frequencyOptions": {
+    "once": { "label": "Single Trip (1x)", "multiplier": 1 },
+    "daily_5": { "label": "Daily (5 days/week • 20/mo)", "multiplier": 20 },
+    "daily_6": { "label": "Mon–Sat Commute (26/mo)", "multiplier": 26 }
+  },
+  "cabPlatforms": [
+    {
+      "id": "uber",
+      "name": "Uber",
+      "serviceName": "Uber Go / Premier",
+      "surgeMultiplier": 1.18,
+      "perKmRate": 17.5,
+      "baseFare": 48,
+      "etaMins": 4,
+      "deepLinkBase": "https://m.uber.com/ul/?action=setPickup",
+      "note": "Reliable pickup near campus gates; moderate peak surge."
+    },
+    {
+      "id": "ola",
+      "name": "Ola",
+      "serviceName": "Ola Mini / Prime",
+      "surgeMultiplier": 1.12,
+      "perKmRate": 16.2,
+      "baseFare": 42,
+      "etaMins": 6,
+      "deepLinkBase": "https://book.olacabs.com/",
+      "note": "Competitive base fare in Bengaluru south & west corridors."
+    },
+    {
+      "id": "rapido",
+      "name": "Rapido",
+      "serviceName": "Rapido Cab / Auto-Lite",
+      "surgeMultiplier": 1.04,
+      "perKmRate": 14.0,
+      "baseFare": 32,
+      "etaMins": 3,
+      "deepLinkBase": "https://www.rapido.bike/",
+      "note": "Often lowest student fare & quick dispatch on narrow lanes."
+    }
+  ],
+  "bangaloreEvBuses": [
+    {
+      "routeCode": "V-500D EV",
+      "corridor": "Hebbal ↔ Central Silk Board (ORR EV Corridor)",
+      "fleetType": "BMTC Switch EiV 12 Electric Bus",
+      "headwayMins": 10,
+      "co2SavedPer10KmKg": 1.6,
+      "fareRangeInr": "₹15 – ₹35",
+      "status": "Active EV Corridor"
+    },
+    {
+      "routeCode": "MF-1A EV",
+      "corridor": "Jayanagar / South End ↔ Mysuru Road / Campus Belt",
+      "fleetType": "BMTC JBM / Switch Low-Floor E-Bus",
+      "headwayMins": 12,
+      "co2SavedPer10KmKg": 1.6,
+      "fareRangeInr": "₹10 – ₹25",
+      "status": "Active Feeder EV"
+    },
+    {
+      "routeCode": "335E EV",
+      "corridor": "Majestic ↔ Kadugodi / IT & College Corridor",
+      "fleetType": "BMTC 12m Zero-Emission AC E-Bus",
+      "headwayMins": 15,
+      "co2SavedPer10KmKg": 1.6,
+      "fareRangeInr": "₹15 – ₹40",
+      "status": "Active Trunk EV"
+    },
+    {
+      "routeCode": "210G EV",
+      "corridor": "Banashankari ↔ Kengeri / West Campus Link",
+      "fleetType": "BMTC Electric Midi / Standard Bus",
+      "headwayMins": 14,
+      "co2SavedPer10KmKg": 1.6,
+      "fareRangeInr": "₹10 – ₹25",
+      "status": "Active Campus Link"
+    }
+  ],
+  "multiLegTemplates": [
+    {
+      "id": "leg-1",
+      "legName": "Leg 1: Home to Nearest Metro / Feeder Stop",
+      "mode": "ev_bus",
+      "distanceKm": 2.5
+    },
+    {
+      "id": "leg-2",
+      "legName": "Leg 2: Main Corridor Transit to Campus Hub",
+      "mode": "metro",
+      "distanceKm": 6.0
+    },
+    {
+      "id": "leg-3",
+      "legName": "Leg 3: Hub to College Gate",
+      "mode": "bus_ev_blr",
+      "distanceKm": 1.5
+    }
+  ],
+  "leaderboard": [
+    { "rank": 1, "student": "Ananya R.", "dept": "B.E. AI & ML", "co2SavedKg": 64.2, "badge": "Zero-Carbon Champion" },
+    { "rank": 2, "student": "Rohan K.", "dept": "B.E. CSE", "co2SavedKg": 51.8, "badge": "EV Bus Advocate" },
+    { "rank": 3, "student": "Meera S.", "dept": "B.E. ECE", "co2SavedKg": 43.5, "badge": "Metro Streak (22d)" },
+    { "rank": 4, "student": "Alex Rivera (You)", "dept": "Student Commuter", "co2SavedKg": 31.6, "badge": "Level 3 Eco Commuter" }
+  ]
+}

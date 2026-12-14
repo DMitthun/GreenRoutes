@@ -1,0 +1,325 @@
+import React, { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Layers, Navigation, Bus, Car, Train, Zap, Compass } from 'lucide-react';
+import { GeoPoint } from '../types/commute';
+
+interface GoogleStyleMapProps {
+  origin: GeoPoint;
+  destination: GeoPoint;
+  onSelectOrigin: (pt: GeoPoint) => void;
+  onSelectDestination: (pt: GeoPoint) => void;
+  onRouteDistanceComputed?: (roadKm: number) => void;
+  activeModeFilter: 'ALL' | 'BUS' | 'CAR' | 'METRO' | 'EV';
+  trafficFactor: number;
+}
+
+interface RouteStats {
+  distanceKm: number;
+  durationMins: number;
+  source: 'OSRM Live Road Network' | 'Road Geometry Estimate';
+}
+
+export const GoogleStyleMap: React.FC<GoogleStyleMapProps> = ({
+  origin,
+  destination,
+  onSelectOrigin,
+  onSelectDestination,
+  onRouteDistanceComputed,
+  activeModeFilter,
+  trafficFactor
+}) => {
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const layersGroupRef = useRef<L.LayerGroup | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+
+  const [mapType, setMapType] = useState<'roadmap' | 'satellite'>('roadmap');
+  const [pickTarget, setPickTarget] = useState<'origin' | 'destination'>('destination');
+  const [carRoute, setCarRoute] = useState<RouteStats>({
+    distanceKm: 10.0,
+    durationMins: 25,
+    source: 'OSRM Live Road Network'
+  });
+  const [busRoute, setBusRoute] = useState<RouteStats>({
+    distanceKm: 10.4,
+    durationMins: 35,
+    source: 'OSRM Live Road Network'
+  });
+  const [loadingRoute, setLoadingRoute] = useState(false);
+
+  // Initialize Leaflet map once
+  useEffect(() => {
+    if (!mapContainerRef.current || mapInstanceRef.current) return;
+
+    const map = L.map(mapContainerRef.current, {
+      center: [(origin.lat + destination.lat) / 2, (origin.lng + destination.lng) / 2],
+      zoom: 12,
+      zoomControl: true
+    });
+
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors (Free Open Tile API)',
+      maxZoom: 19
+    });
+
+    osmLayer.addTo(map);
+    tileLayerRef.current = osmLayer;
+
+    const group = L.layerGroup().addTo(map);
+    layersGroupRef.current = group;
+
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      const clickedPt: GeoPoint = {
+        name: `Pinned (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`,
+        lat: Number(e.latlng.lat.toFixed(5)),
+        lng: Number(e.latlng.lng.toFixed(5))
+      };
+      setPickTarget((prev) => {
+        if (prev === 'origin') {
+          onSelectOrigin(clickedPt);
+          return 'destination';
+        } else {
+          onSelectDestination(clickedPt);
+          return 'origin';
+        }
+      });
+    });
+
+    mapInstanceRef.current = map;
+
+    return () => {
+      map.remove();
+      mapInstanceRef.current = null;
+    };
+  }, []);
+
+  // Switch between Normal (OSM) and Satellite (Esri World Imagery - free public tiles)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+
+    const nextLayer =
+      mapType === 'satellite'
+        ? L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            {
+              attribution: '&copy; Esri World Imagery (Free Satellite Tiles)',
+              maxZoom: 19
+            }
+          )
+        : L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors (Free Open Tile API)',
+            maxZoom: 19
+          });
+
+    nextLayer.addTo(map);
+    tileLayerRef.current = nextLayer;
+  }, [mapType]);
+
+  // Fetch shortest actual road route from public OSRM API & draw Bus, Car, Metro, EV layers
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const group = layersGroupRef.current;
+    if (!map || !group) return;
+
+    let cancelled = false;
+    group.clearLayers();
+
+    const originIcon = L.divIcon({
+      className: 'custom-gm-pin',
+      html: `<div style="background:#188038;color:#fff;font-weight:700;font-size:11px;padding:4px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);white-space:nowrap;">A • Origin</div>`,
+      iconSize: [74, 26],
+      iconAnchor: [37, 13]
+    });
+
+    const destIcon = L.divIcon({
+      className: 'custom-gm-pin',
+      html: `<div style="background:#d93025;color:#fff;font-weight:700;font-size:11px;padding:4px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);white-space:nowrap;">B • Campus</div>`,
+      iconSize: [78, 26],
+      iconAnchor: [39, 13]
+    });
+
+    L.marker([origin.lat, origin.lng], { icon: originIcon })
+      .bindPopup(`<b>Origin:</b> ${origin.name}`)
+      .addTo(group);
+
+    L.marker([destination.lat, destination.lng], { icon: destIcon })
+      .bindPopup(`<b>Destination:</b> ${destination.name}`)
+      .addTo(group);
+
+    const drawRoutes = async () => {
+      setLoadingRoute(true);
+      try {
+        // Free open OSRM public routing endpoint (no API key needed)
+        const url = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson&alternatives=true`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (cancelled) return;
+
+        if (data?.routes?.length > 0) {
+          const primary = data.routes[0];
+          const roadKm = Number((primary.distance / 1000).toFixed(1));
+          const baseMins = Math.max(4, Math.round((primary.duration / 60) * trafficFactor));
+
+          const coords: [number, number][] = primary.geometry.coordinates.map(
+            (c: [number, number]) => [c[1], c[0]]
+          );
+
+          // Bus shortest road corridor (slightly offset / transit corridor path)
+          const busCoords: [number, number][] = data.routes[1]?.geometry?.coordinates
+            ? data.routes[1].geometry.coordinates.map((c: [number, number]) => [c[1], c[0]])
+            : coords;
+
+          if (activeModeFilter === 'ALL' || activeModeFilter === 'CAR' || activeModeFilter === 'EV') {
+            L.polyline(coords, {
+              color: activeModeFilter === 'EV' ? '#0d9488' : '#ea4335',
+              weight: 5,
+              opacity: 0.9
+            })
+              .bindPopup(
+                `<b>${activeModeFilter === 'EV' ? 'EV Car Best Route' : 'Car Shortest Traffic Route'}</b><br/>Distance: ${roadKm} km • Est. Time: ${baseMins} mins`
+              )
+              .addTo(group);
+          }
+
+          if (activeModeFilter === 'ALL' || activeModeFilter === 'BUS' || activeModeFilter === 'EV') {
+            L.polyline(busCoords, {
+              color: '#f9ab00',
+              weight: 5,
+              opacity: 0.92,
+              dashArray: '8, 6'
+            })
+              .bindPopup(
+                `<b>Bus Public Transit Route (Shortest Road Path)</b><br/>Distance: ${(roadKm * 1.03).toFixed(1)} km • Est. Time: ${Math.round(baseMins * 1.32)} mins`
+              )
+              .addTo(group);
+          }
+
+          if (activeModeFilter === 'ALL' || activeModeFilter === 'METRO') {
+            // Direct metro rapid corridor line between A and B
+            const midLat = (origin.lat + destination.lat) / 2 + 0.008;
+            const midLng = (origin.lng + destination.lng) / 2;
+            L.polyline(
+              [
+                [origin.lat, origin.lng],
+                [midLat, midLng],
+                [destination.lat, destination.lng]
+              ],
+              {
+                color: '#1a73e8',
+                weight: 5,
+                opacity: 0.95
+              }
+            )
+              .bindPopup(
+                `<b>Metro Rapid Transit Corridor</b><br/>Est. Time: ${Math.max(5, Math.round(baseMins * 0.78))} mins • Lowest CO2e`
+              )
+              .addTo(group);
+          }
+
+          setCarRoute({
+            distanceKm: roadKm,
+            durationMins: baseMins,
+            source: 'OSRM Live Road Network'
+          });
+          setBusRoute({
+            distanceKm: Number((roadKm * 1.03).toFixed(1)),
+            durationMins: Math.round(baseMins * 1.32),
+            source: 'OSRM Live Road Network'
+          });
+
+          if (onRouteDistanceComputed) {
+            onRouteDistanceComputed(roadKm);
+          }
+
+          const bounds = L.latLngBounds([
+            [origin.lat, origin.lng],
+            [destination.lat, destination.lng]
+          ]);
+          map.fitBounds(bounds, { padding: [36, 36] });
+        }
+      } catch {
+        // Fallback if offline
+        const fallbackLine: [number, number][] = [
+          [origin.lat, origin.lng],
+          [destination.lat, destination.lng]
+        ];
+        L.polyline(fallbackLine, { color: '#1a73e8', weight: 4 }).addTo(group);
+        setCarRoute((prev) => ({ ...prev, source: 'Road Geometry Estimate' }));
+        setBusRoute((prev) => ({ ...prev, source: 'Road Geometry Estimate' }));
+      } finally {
+        if (!cancelled) setLoadingRoute(false);
+      }
+    };
+
+    drawRoutes();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [origin, destination, activeModeFilter, trafficFactor]);
+
+  return (
+    <div className="gm-map-shell">
+      {/* Top Google Maps-style floating toolbar */}
+      <div className="gm-map-topbar">
+        <div className="gm-map-pill">
+          <Compass size={14} />
+          <span>
+            Click map to set <strong>{pickTarget === 'origin' ? 'A (Origin)' : 'B (Campus)'}</strong>
+          </span>
+        </div>
+
+        <div className="gm-map-actions">
+          <button
+            type="button"
+            className={`gm-map-btn ${mapType === 'roadmap' ? 'active' : ''}`}
+            onClick={() => setMapType('roadmap')}
+          >
+            <Navigation size={13} /> Map
+          </button>
+          <button
+            type="button"
+            className={`gm-map-btn ${mapType === 'satellite' ? 'active' : ''}`}
+            onClick={() => setMapType('satellite')}
+          >
+            <Layers size={13} /> Satellite
+          </button>
+        </div>
+      </div>
+
+      {/* Actual interactive map canvas */}
+      <div ref={mapContainerRef} className="gm-map-canvas" />
+
+      {/* Floating Route & Mode Callout Badges (matches Google Maps + reference card) */}
+      <div className="gm-map-badges">
+        <div className="gm-route-chip car-chip">
+          <Car size={13} />
+          <span>
+            Car {carRoute.durationMins} mins ({carRoute.distanceKm} km)
+          </span>
+        </div>
+        <div className="gm-route-chip bus-chip">
+          <Bus size={13} />
+          <span>
+            Bus {busRoute.durationMins} mins ({busRoute.distanceKm} km)
+          </span>
+        </div>
+        <div className="gm-route-chip metro-chip">
+          <Train size={13} />
+          <span>Metro {Math.max(5, Math.round(carRoute.durationMins * 0.78))} mins</span>
+        </div>
+        <div className="gm-route-chip ev-chip">
+          <Zap size={13} />
+          <span>{loadingRoute ? 'Routing OSRM...' : carRoute.source}</span>
+        </div>
+      </div>
+    </div>
+  );
+};

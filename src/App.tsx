@@ -1,0 +1,1173 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  LayoutDashboard,
+  Calculator,
+  Route,
+  BarChart3,
+  PiggyBank,
+  Award,
+  Settings,
+  Download,
+  Share2,
+  Moon,
+  Sun,
+  Bell,
+  Sparkles,
+  Car,
+  Bus,
+  Train,
+  Zap,
+  Info,
+  CheckCircle2,
+  Plus,
+  Trash2
+} from 'lucide-react';
+import {
+  CalculationResult,
+  CommuteDataset,
+  GeoPoint,
+  MultiLegItem,
+  NavTabId
+} from './types/commute';
+import { GoogleStyleMap } from './components/GoogleStyleMap';
+import { CabComparisonModal } from './components/CabComparisonModal';
+
+const NAV_ITEMS: { id: NavTabId; label: string; icon: React.ReactNode }[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={17} /> },
+  { id: 'calculator', label: 'Journey Calculator', icon: <Calculator size={17} /> },
+  { id: 'multileg', label: 'Multi-Leg Planner', icon: <Route size={17} /> },
+  { id: 'analytics', label: 'Emissions Analytics', icon: <BarChart3 size={17} /> },
+  { id: 'savings', label: 'Savings Tracker', icon: <PiggyBank size={17} /> },
+  { id: 'leaderboard', label: 'Leaderboard & Badges', icon: <Award size={17} /> },
+  { id: 'settings', label: 'Settings', icon: <Settings size={17} /> }
+];
+
+export default function App() {
+  const [dataset, setDataset] = useState<CommuteDataset | null>(null);
+  const [activeTab, setActiveTab] = useState<NavTabId>('dashboard');
+  const [darkMode, setDarkMode] = useState(false);
+
+  // Journey state
+  const [distanceKm, setDistanceKm] = useState<number>(10.0);
+  const [origin, setOrigin] = useState<GeoPoint>({
+    name: 'Home (Jayanagar 4th Block, Bengaluru)',
+    lat: 12.9254,
+    lng: 77.5938
+  });
+  const [destination, setDestination] = useState<GeoPoint>({
+    name: 'College Campus (RVCE / Bengaluru Tech Hub)',
+    lat: 12.9237,
+    lng: 77.4987
+  });
+  const [frequencyKey, setFrequencyKey] = useState<string>('daily_5');
+  const [fuelConfigKey, setFuelConfigKey] = useState<string>('petrol_compact');
+  const [carpoolKey, setCarpoolKey] = useState<string>('solo');
+  const [gridKey, setGridKey] = useState<string>('standard_grid');
+  const [trafficFactor, setTrafficFactor] = useState<number>(1.0);
+  const [mapModeFilter, setMapModeFilter] = useState<'ALL' | 'BUS' | 'CAR' | 'METRO' | 'EV'>('ALL');
+
+  // Calculation results from JSON backend
+  const [calcResult, setCalcResult] = useState<CalculationResult | null>(null);
+  const [cabModalOpen, setCabModalOpen] = useState(false);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
+
+  // Multi-leg planner state
+  const [legs, setLegs] = useState<MultiLegItem[]>([
+    { id: '1', legName: 'Leg 1: Home to Feeder Bus / Metro', mode: 'ev_bus', distanceKm: 2.5 },
+    { id: '2', legName: 'Leg 2: Rapid Transit Corridor', mode: 'metro', distanceKm: 6.0 },
+    { id: '3', legName: 'Leg 3: Hub to College Gate', mode: 'bus_ev_blr', distanceKm: 1.5 }
+  ]);
+  const [emissionTargetKg, setEmissionTargetKg] = useState<number>(0.6);
+
+  const showToast = (msg: string) => {
+    setStatusToast(msg);
+    setTimeout(() => setStatusToast(null), 3200);
+  };
+
+  // Load initial JSON dataset from backend
+  useEffect(() => {
+    fetch('/api/commute-data')
+      .then((r) => r.json())
+      .then((data: CommuteDataset) => {
+        setDataset(data);
+        if (data?.hackathon?.demoScenario) {
+          setOrigin(data.hackathon.demoScenario.origin);
+          setDestination(data.hackathon.demoScenario.destination);
+          setDistanceKm(data.hackathon.demoScenario.distanceKm);
+        }
+      })
+      .catch(() => showToast('Start backend server on :4000 for live JSON persistence'));
+  }, []);
+
+  // Recalculate whenever parameters change
+  const runCalculation = async (overrideDist?: number) => {
+    const targetDist = overrideDist ?? distanceKm;
+    try {
+      const res = await fetch('/api/calculate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          distanceKm: targetDist,
+          fuelConfigKey,
+          carpoolKey,
+          gridKey,
+          frequencyKey,
+          trafficFactor
+        })
+      });
+      const json: CalculationResult = await res.json();
+      setCalcResult(json);
+    } catch {
+      // Local deterministic fallback if backend isn't reachable yet
+      const carCo2 = Number(((targetDist * 0.182) / (carpoolKey === 'duo' ? 2 : carpoolKey === 'squad' ? 3 : 1)).toFixed(2));
+      const busCo2 = Number((targetDist * 0.068).toFixed(2));
+      const metroCo2 = Number((targetDist * 0.024).toFixed(2));
+      const evBusCo2 = Number((targetDist * 0.022).toFixed(2));
+      const evCarCo2 = Number((targetDist * 0.052).toFixed(2));
+      const savedCar = Number(Math.max(0, carCo2 - metroCo2).toFixed(2));
+
+      setCalcResult({
+        distanceKm: targetDist,
+        options: [
+          {
+            id: 'car',
+            mode: 'CAR',
+            title: 'Car (Solo Drive)',
+            subtitle: 'Petrol, Compact, 1.2L',
+            emissionsKg: carCo2,
+            costInr: Math.round(65 + targetDist * 18.5 * trafficFactor),
+            timeMins: Math.round((targetDist / 24) * 60 * trafficFactor),
+            tag: 'Highest Footprint',
+            recommended: false
+          },
+          {
+            id: 'bus',
+            mode: 'BUS',
+            title: 'Bus (Transit)',
+            subtitle: 'Shortest Road Path • Public Transit',
+            emissionsKg: busCo2,
+            costInr: Math.round(10 + targetDist * 2),
+            timeMins: Math.round((targetDist / 17.1) * 60),
+            tag: 'Medium Footprint',
+            recommended: false
+          },
+          {
+            id: 'metro',
+            mode: 'METRO',
+            title: 'Metro (Rapid Transit)',
+            subtitle: 'Zero Traffic • Lowest Carbon',
+            emissionsKg: metroCo2,
+            costInr: Math.round(10 + targetDist * 1.5),
+            timeMins: Math.round((targetDist / 30) * 60),
+            tag: 'Lowest Carbon • Fastest',
+            recommended: true
+          },
+          {
+            id: 'ev_bus',
+            mode: 'EV BUS',
+            title: 'Bengaluru EV Bus',
+            subtitle: 'Zero Tailpipe CO2 • BMTC E-Bus',
+            emissionsKg: evBusCo2,
+            costInr: Math.round(12 + targetDist * 2.2),
+            timeMins: Math.round((targetDist / 18.5) * 60),
+            tag: 'Eco EV Transit',
+            recommended: false
+          },
+          {
+            id: 'ev_car',
+            mode: 'EV CAR',
+            title: 'EV Cab / Electric Car',
+            subtitle: 'Low-Emission Ride Option',
+            emissionsKg: evCarCo2,
+            costInr: Math.round(55 + targetDist * 15),
+            timeMins: Math.round((targetDist / 25) * 60),
+            tag: 'Low-Emission Cab',
+            recommended: false
+          }
+        ],
+        lowestEmissionOption: {
+          id: 'metro',
+          mode: 'METRO',
+          title: 'Metro',
+          subtitle: 'Rapid Transit',
+          emissionsKg: metroCo2,
+          costInr: Math.round(10 + targetDist * 1.5),
+          timeMins: Math.round((targetDist / 30) * 60),
+          tag: 'Best Choice',
+          recommended: true
+        },
+        highestEmissionOption: {
+          id: 'car',
+          mode: 'CAR',
+          title: 'Car (Solo)',
+          subtitle: 'Solo Drive',
+          emissionsKg: carCo2,
+          costInr: Math.round(65 + targetDist * 18.5),
+          timeMins: Math.round((targetDist / 24) * 60),
+          tag: 'Warning',
+          recommended: false
+        },
+        savedVsHighestKg: savedCar,
+        savedPercent: carCo2 > 0 ? Number(((savedCar / carCo2) * 100).toFixed(1)) : 0,
+        savedVsCarKg: savedCar,
+        savedVsCarPercent: carCo2 > 0 ? Number(((savedCar / carCo2) * 100).toFixed(1)) : 0,
+        monthlySavedKg: Number((savedCar * 20).toFixed(1)),
+        equivalentSeedlings10Yr: Number((savedCar * 1.33).toFixed(1)),
+        equivalentSmartphonesCharged: Number((savedCar * 8.1).toFixed(1)),
+        cabComparison: {
+          quotes: [
+            {
+              id: 'rapido',
+              name: 'Rapido',
+              serviceName: 'Rapido Cab / Auto-Lite',
+              surgeMultiplier: 1.04,
+              perKmRate: 14,
+              baseFare: 32,
+              etaMins: 3,
+              deepLinkBase: 'https://www.rapido.bike/',
+              note: 'Fastest pickup near campus gates',
+              estFareInr: Math.round((32 + targetDist * 14) * 1.04),
+              fareRangeText: `₹${Math.round((32 + targetDist * 14) * 0.98)} – ₹${Math.round((32 + targetDist * 14) * 1.12)}`,
+              estCo2Kg: carCo2,
+              evEstCo2Kg: evCarCo2,
+              co2SavedWithEvKg: Number((carCo2 - evCarCo2).toFixed(2))
+            },
+            {
+              id: 'ola',
+              name: 'Ola',
+              serviceName: 'Ola Mini / Prime',
+              surgeMultiplier: 1.12,
+              perKmRate: 16.2,
+              baseFare: 42,
+              etaMins: 6,
+              deepLinkBase: 'https://book.olacabs.com/',
+              note: 'Competitive Bengaluru ride fare',
+              estFareInr: Math.round((42 + targetDist * 16.2) * 1.12),
+              fareRangeText: `₹${Math.round((42 + targetDist * 16.2) * 1.05)} – ₹${Math.round((42 + targetDist * 16.2) * 1.2)}`,
+              estCo2Kg: carCo2,
+              evEstCo2Kg: evCarCo2,
+              co2SavedWithEvKg: Number((carCo2 - evCarCo2).toFixed(2))
+            },
+            {
+              id: 'uber',
+              name: 'Uber',
+              serviceName: 'Uber Go / Premier',
+              surgeMultiplier: 1.18,
+              perKmRate: 17.5,
+              baseFare: 48,
+              etaMins: 4,
+              deepLinkBase: 'https://m.uber.com/ul/?action=setPickup',
+              note: 'Reliable campus drop-off',
+              estFareInr: Math.round((48 + targetDist * 17.5) * 1.18),
+              fareRangeText: `₹${Math.round((48 + targetDist * 17.5) * 1.1)} – ₹${Math.round((48 + targetDist * 17.5) * 1.26)}`,
+              estCo2Kg: carCo2,
+              evEstCo2Kg: evCarCo2,
+              co2SavedWithEvKg: Number((carCo2 - evCarCo2).toFixed(2))
+            }
+          ],
+          bestPlatform: {
+            id: 'rapido',
+            name: 'Rapido',
+            serviceName: 'Rapido Cab / Auto-Lite',
+            surgeMultiplier: 1.04,
+            perKmRate: 14,
+            baseFare: 32,
+            etaMins: 3,
+            deepLinkBase: 'https://www.rapido.bike/',
+            note: 'Lowest fare & quick student dispatch',
+            estFareInr: Math.round((32 + targetDist * 14) * 1.04),
+            fareRangeText: `₹${Math.round((32 + targetDist * 14) * 0.98)} – ₹${Math.round((32 + targetDist * 14) * 1.12)}`,
+            estCo2Kg: carCo2,
+            evEstCo2Kg: evCarCo2,
+            co2SavedWithEvKg: Number((carCo2 - evCarCo2).toFixed(2))
+          },
+          highestPlatform: {
+            id: 'uber',
+            name: 'Uber',
+            serviceName: 'Uber Go / Premier',
+            surgeMultiplier: 1.18,
+            perKmRate: 17.5,
+            baseFare: 48,
+            etaMins: 4,
+            deepLinkBase: 'https://m.uber.com/ul/?action=setPickup',
+            note: 'Reliable campus drop-off',
+            estFareInr: Math.round((48 + targetDist * 17.5) * 1.18),
+            fareRangeText: `₹${Math.round((48 + targetDist * 17.5) * 1.1)} – ₹${Math.round((48 + targetDist * 17.5) * 1.26)}`,
+            estCo2Kg: carCo2,
+            evEstCo2Kg: evCarCo2,
+            co2SavedWithEvKg: Number((carCo2 - evCarCo2).toFixed(2))
+          },
+          effectivePitchRangeInr: `₹${Math.max(45, Math.round((32 + targetDist * 14) * 0.98))} – ₹${Math.round((32 + targetDist * 14) * 1.22)}`
+        }
+      });
+    }
+  };
+
+  useEffect(() => {
+    runCalculation();
+  }, [distanceKm, fuelConfigKey, carpoolKey, gridKey, frequencyKey, trafficFactor]);
+
+  const handleLogCommute = async (modeTitle: string, co2Saved: number) => {
+    try {
+      const res = await fetch('/api/log-commute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modeTitle, distanceKm, co2SavedKg: co2Saved })
+      });
+      const data = await res.json();
+      if (data?.updatedLeaderboard && dataset) {
+        setDataset({ ...dataset, leaderboard: data.updatedLeaderboard });
+      }
+      showToast(`Logged ${modeTitle} trip (+${co2Saved} kg CO₂e saved) to JSON store!`);
+    } catch {
+      showToast(`Logged ${modeTitle} trip locally!`);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (!calcResult) return;
+    const rows = [
+      ['Mode', 'Distance (km)', 'Emissions (kg CO2e)', 'Est Cost (INR)', 'Est Time (mins)'],
+      ...calcResult.options.map((o) => [
+        o.title,
+        String(calcResult.distanceKm),
+        String(o.emissionsKg),
+        String(o.costInr),
+        String(o.timeMins)
+      ])
+    ];
+    const csv = rows.map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sdg13-commute-${calcResult.distanceKm}km.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported commute comparison CSV!');
+  };
+
+  // Multi-leg total emissions
+  const multiLegSummary = useMemo(() => {
+    const rateMap: Record<string, number> = {
+      car_petrol: 0.182,
+      car_ev: 0.052,
+      bus_diesel: 0.068,
+      bus_ev_blr: 0.022,
+      metro: 0.024,
+      ev_bus: 0.022
+    };
+    const totalKm = legs.reduce((acc, l) => acc + l.distanceKm, 0);
+    const totalKg = Number(
+      legs.reduce((acc, l) => acc + l.distanceKm * (rateMap[l.mode] ?? 0.05), 0).toFixed(3)
+    );
+    const exceeds = totalKg > emissionTargetKg;
+    return { totalKm, totalKg, exceeds };
+  }, [legs, emissionTargetKg]);
+
+  const maxBarEmissions = useMemo(() => {
+    if (!calcResult) return 2;
+    return Math.max(0.5, ...calcResult.options.map((o) => o.emissionsKg));
+  }, [calcResult]);
+
+  return (
+    <div className={`gm-app ${darkMode ? 'dark' : ''}`}>
+      {/* Left Sidebar (matches reference layout & subtags) */}
+      <aside className="gm-sidebar">
+        <div className="gm-brand">
+          <div className="gm-brand-logo">
+            <Zap size={20} />
+          </div>
+          <div>
+            <div className="gm-brand-title">Compare Your Commute</div>
+            <div className="gm-brand-sub">SDG 13 Mini Hackathon</div>
+          </div>
+        </div>
+
+        <nav className="gm-nav">
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`gm-nav-item ${activeTab === item.id ? 'active' : ''}`}
+              onClick={() => setActiveTab(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="gm-sidebar-footer">
+          <div className="gm-avatar">AR</div>
+          <div>
+            <div className="gm-user-name">Alex Rivera • Student User</div>
+            <div className="gm-user-role">Active Commuter • SDG 13</div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Shell */}
+      <div className="gm-main">
+        {/* Top Header */}
+        <header className="gm-topbar">
+          <div>
+            <h1 className="gm-page-title">Compare Your Commute — Student Carbon Estimator</h1>
+            <div className="gm-meta-pills">
+              <span className="gm-meta-tag">Event 4: Code the Shift</span>
+              <span className="gm-meta-tag green">SDG 13: Climate Action</span>
+              <span className="gm-meta-tag">Demo Mode: {distanceKm.toFixed(1)} km Journey</span>
+            </div>
+          </div>
+
+          <div className="gm-header-actions">
+            <button type="button" className="gm-top-btn" onClick={handleExportCsv}>
+              <Download size={14} /> Export Report (PDF/CSV)
+            </button>
+            <button
+              type="button"
+              className="gm-top-btn"
+              onClick={() =>
+                showToast(
+                  `Shareable SDG-13 summary: ${calcResult?.lowestEmissionOption.title} saves ${calcResult?.savedVsCarKg} kg CO₂e over ${distanceKm} km!`
+                )
+              }
+            >
+              <Share2 size={14} /> Share Impact
+            </button>
+            <button
+              type="button"
+              className="gm-top-btn"
+              onClick={() => setDarkMode((d) => !d)}
+            >
+              {darkMode ? <Sun size={14} /> : <Moon size={14} />}
+              {darkMode ? 'Light Mode' : 'Toggle Dark Mode'}
+            </button>
+            <button
+              type="button"
+              className="gm-top-btn"
+              onClick={() =>
+                showToast('2 alerts: Namma Metro & BMTC EV Bus save up to 87% CO₂e vs Solo Car.')
+              }
+            >
+              <Bell size={14} /> Notifications (2)
+            </button>
+          </div>
+        </header>
+
+        {statusToast && (
+          <div className="gm-toast">
+            <CheckCircle2 size={16} />
+            <span>{statusToast}</span>
+          </div>
+        )}
+
+        {/* TAB 1: DASHBOARD (Exact 4 KPI Cards + 3-Column Bento Grid) */}
+        {activeTab === 'dashboard' && calcResult && (
+          <>
+            {/* Top 4 KPI Strip */}
+            <section className="gm-kpi-grid">
+              <div className="gm-kpi-card kpi-green">
+                <div className="gm-kpi-top">
+                  <span>Lowest Emission Option</span>
+                  <span className="gm-badge-green">Best Choice ★</span>
+                </div>
+                <div className="gm-kpi-value">{calcResult.lowestEmissionOption.title}</div>
+                <div className="gm-kpi-sub">({calcResult.lowestEmissionOption.emissionsKg} kg CO₂e)</div>
+              </div>
+
+              <div className="gm-kpi-card kpi-amber">
+                <div className="gm-kpi-top">
+                  <span>Highest Emission Option</span>
+                  <span className="gm-badge-red">Warning</span>
+                </div>
+                <div className="gm-kpi-value">{calcResult.highestEmissionOption.title}</div>
+                <div className="gm-kpi-sub">({calcResult.highestEmissionOption.emissionsKg} kg CO₂e)</div>
+              </div>
+
+              <div className="gm-kpi-card kpi-teal">
+                <div className="gm-kpi-top">
+                  <span>Potential Carbon Savings</span>
+                  <span className="gm-badge-outline">Saved vs Car</span>
+                </div>
+                <div className="gm-kpi-value">{calcResult.savedVsCarKg} kg CO₂e</div>
+                <div className="gm-kpi-sub">({calcResult.savedVsCarPercent}% Saved)</div>
+              </div>
+
+              <div className="gm-kpi-card kpi-blue">
+                <div className="gm-kpi-top">
+                  <span>Monthly Student Impact</span>
+                  <span className="gm-badge-muted">Eco Commuter</span>
+                </div>
+                <div className="gm-kpi-value">{calcResult.monthlySavedKg} kg CO₂e Saved</div>
+                <div className="gm-progress-track">
+                  <div className="gm-progress-fill" style={{ width: '78%' }} />
+                </div>
+                <div className="gm-kpi-sub">Progress to Level 3 Eco Rank</div>
+              </div>
+            </section>
+
+            {/* 3-Column Bento Workspace */}
+            <section className="gm-bento-grid">
+              {/* Column 1: 1. Journey Parameters & Travel Modes */}
+              <div className="gm-panel">
+                <h2 className="gm-panel-title">1. Journey Parameters & Travel Modes</h2>
+
+                <div className="gm-field">
+                  <div className="gm-field-row">
+                    <label>Distance Input</label>
+                    <div className="gm-num-box">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max="50"
+                        value={distanceKm}
+                        onChange={(e) => setDistanceKm(Number(e.target.value) || 0)}
+                      />
+                      <span>km</span>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min="1"
+                    max="50"
+                    step="0.5"
+                    value={distanceKm}
+                    onChange={(e) => setDistanceKm(Number(e.target.value))}
+                    className="gm-slider"
+                  />
+                  <div className="gm-range-labels">
+                    <span>0 km</span>
+                    <span>50 km</span>
+                  </div>
+                </div>
+
+                <div className="gm-od-box">
+                  <div>
+                    <div className="gm-od-title">{origin.name}</div>
+                    <div className="gm-od-sub">Origin</div>
+                  </div>
+                  <span className="gm-arrow">→</span>
+                  <div>
+                    <div className="gm-od-title">{destination.name}</div>
+                    <div className="gm-od-sub">Destination</div>
+                  </div>
+                </div>
+
+                <div className="gm-field">
+                  <label>Travel Frequency</label>
+                  <select
+                    value={frequencyKey}
+                    onChange={(e) => setFrequencyKey(e.target.value)}
+                    className="gm-select"
+                  >
+                    {dataset &&
+                      Object.entries(dataset.frequencyOptions).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="gm-sub-heading">Advanced Config</div>
+
+                <div className="gm-field">
+                  <label>Fuel Type / Vehicle Size</label>
+                  <select
+                    value={fuelConfigKey}
+                    onChange={(e) => setFuelConfigKey(e.target.value)}
+                    className="gm-select"
+                  >
+                    {dataset &&
+                      Object.entries(dataset.fuelMultipliers).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="gm-field">
+                  <label>Carpooling Factor</label>
+                  <select
+                    value={carpoolKey}
+                    onChange={(e) => setCarpoolKey(e.target.value)}
+                    className="gm-select"
+                  >
+                    {dataset &&
+                      Object.entries(dataset.carpoolDivisors).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="gm-field">
+                  <label>Transit Electricity Mix / Traffic</label>
+                  <select
+                    value={gridKey}
+                    onChange={(e) => setGridKey(e.target.value)}
+                    className="gm-select"
+                  >
+                    {dataset &&
+                      Object.entries(dataset.gridMultipliers).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  className="gm-calc-btn"
+                  onClick={() => {
+                    runCalculation();
+                    showToast(`Calculated commute emissions for ${distanceKm.toFixed(1)} km!`);
+                  }}
+                >
+                  <Sparkles size={16} /> Calculate & Compare Journey
+                </button>
+
+                <div className="gm-sample-note">
+                  <Info size={14} />
+                  <span>
+                    <strong>Sample Data:</strong> Using Hackathon SDG 13 emission factors + EV & Cab quotes
+                  </span>
+                </div>
+              </div>
+
+              {/* Column 2: 2. Travel Mode Comparison + CO2 vs Time Chart */}
+              <div className="gm-panel">
+                <h2 className="gm-panel-title">
+                  2. Travel Mode Comparison (For {calcResult.distanceKm.toFixed(0)} km)
+                </h2>
+
+                <div className="gm-mode-stack">
+                  {calcResult.options.map((opt) => {
+                    const pct = Math.min(100, Math.round((opt.emissionsKg / maxBarEmissions) * 100));
+                    const isCarFamily = opt.id === 'car' || opt.id === 'ev_car';
+                    const isBusFamily = opt.id === 'bus' || opt.id === 'ev_bus';
+                    const barClass =
+                      opt.id === 'car'
+                        ? 'bar-red'
+                        : opt.id === 'ev_car'
+                        ? 'bar-teal'
+                        : opt.id === 'bus'
+                        ? 'bar-amber'
+                        : opt.id === 'ev_bus'
+                        ? 'bar-emerald'
+                        : 'bar-blue';
+
+                    return (
+                      <div key={opt.id} className={`gm-mode-card mode-${opt.id}`}>
+                        <div className="gm-mode-header">
+                          <span className={`gm-mode-pill ${barClass}`}>{opt.mode}</span>
+                          {opt.recommended && (
+                            <span className="gm-rec-pill">RECOMMENDED</span>
+                          )}
+                          {isCarFamily && (
+                            <button
+                              type="button"
+                              className="gm-cab-compare-link"
+                              onClick={() => setCabModalOpen(true)}
+                            >
+                              Compare Uber / Ola / Rapido →
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="gm-mode-body">
+                          <div className="gm-mode-icon-box">
+                            {opt.id === 'car' || opt.id === 'ev_car' ? (
+                              <Car size={22} />
+                            ) : opt.id === 'bus' || opt.id === 'ev_bus' ? (
+                              <Bus size={22} />
+                            ) : (
+                              <Train size={22} />
+                            )}
+                          </div>
+
+                          <div className="gm-mode-info">
+                            <div className="gm-mode-title-row">
+                              <strong>{opt.title}</strong>
+                              <span className="gm-mode-co2">{opt.emissionsKg} kg CO₂e</span>
+                            </div>
+                            <div className="gm-mode-meta">
+                              <span>
+                                Time: {opt.timeMins} mins • Cost: ₹{opt.costInr}
+                              </span>
+                              <span className="gm-mode-tag">{opt.tag}</span>
+                            </div>
+                            <div className="gm-meter-track">
+                              <div className={`gm-meter-fill ${barClass}`} style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="gm-mode-actions">
+                          <button
+                            type="button"
+                            className="gm-mini-btn"
+                            onClick={() =>
+                              handleLogCommute(
+                                opt.title,
+                                Number(Math.max(0, calcResult.highestEmissionOption.emissionsKg - opt.emissionsKg).toFixed(2))
+                              )
+                            }
+                          >
+                            Log This Trip
+                          </button>
+                          {isBusFamily && (
+                            <button
+                              type="button"
+                              className="gm-mini-btn"
+                              onClick={() => setActiveTab('savings')}
+                            >
+                              Bengaluru EV Buses
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Horizontal Bar Chart: CO2 Emissions vs Commute Time */}
+                <div className="gm-chart-box">
+                  <div className="gm-chart-title">CO₂ Emissions (kg) vs Commute Time (mins)</div>
+                  {calcResult.options.slice(0, 4).map((o) => (
+                    <div key={o.id} className="gm-bar-row">
+                      <span className="gm-bar-label">{o.mode}</span>
+                      <div className="gm-bar-bg">
+                        <div
+                          className={`gm-bar-fg ${
+                            o.id === 'car'
+                              ? 'bar-red'
+                              : o.id === 'bus'
+                              ? 'bar-amber'
+                              : o.id === 'ev_bus'
+                              ? 'bar-emerald'
+                              : 'bar-blue'
+                          }`}
+                          style={{
+                            width: `${Math.min(100, Math.round((o.emissionsKg / maxBarEmissions) * 100))}%`
+                          }}
+                        />
+                      </div>
+                      <span className="gm-bar-val">
+                        {o.emissionsKg}kg / {o.timeMins}m
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Column 3: Savings Breakdown + Interactive Google-Style Map + SDG 13 Steps */}
+              <div className="gm-right-stack">
+                <div className="gm-panel">
+                  <div className="gm-panel-title">Climate Action & Savings Breakdown</div>
+                  <div className="gm-big-save">
+                    Save {calcResult.savedVsCarKg} kg CO₂e ({calcResult.savedVsCarPercent}%)
+                  </div>
+                  <div className="gm-muted-sm">
+                    by choosing <strong>{calcResult.lowestEmissionOption.title}</strong> over Solo Car
+                  </div>
+
+                  <div className="gm-donut-row">
+                    <div
+                      className="gm-donut"
+                      style={{
+                        background: `conic-gradient(#1a73e8 0% 22%, #f9ab00 22% 52%, #ea4335 52% 100%)`
+                      }}
+                    >
+                      <div className="gm-donut-hole">CO₂e</div>
+                    </div>
+                    <div className="gm-equiv-list">
+                      <div className="gm-equiv-title">
+                        {calcResult.savedVsCarKg} kg CO₂ saved is equivalent to:
+                      </div>
+                      <div>🌱 {calcResult.equivalentSeedlings10Yr} tree seedlings grown for 10 years</div>
+                      <div>🔋 {calcResult.equivalentSmartphonesCharged} smartphones charged</div>
+                      <button
+                        type="button"
+                        className="gm-cab-pill-btn"
+                        onClick={() => setCabModalOpen(true)}
+                      >
+                        🚕 Cab Fare Pitch: {calcResult.cabComparison.effectivePitchRangeInr} (Compare)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Interactive Map Card */}
+                <div className="gm-panel gm-map-panel">
+                  <div className="gm-map-header-row">
+                    <h2 className="gm-panel-title" style={{ marginBottom: 0 }}>
+                      Interactive Route Map
+                    </h2>
+                    <div className="gm-filter-pills">
+                      {(['ALL', 'BUS', 'CAR', 'METRO', 'EV'] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          className={`gm-filter-chip ${mapModeFilter === f ? 'active' : ''}`}
+                          onClick={() => setMapModeFilter(f)}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <GoogleStyleMap
+                    origin={origin}
+                    destination={destination}
+                    onSelectOrigin={(pt) => {
+                      setOrigin(pt);
+                      showToast(`Origin updated: ${pt.name}`);
+                    }}
+                    onSelectDestination={(pt) => {
+                      setDestination(pt);
+                      showToast(`Destination updated: ${pt.name}`);
+                    }}
+                    onRouteDistanceComputed={(roadKm) => {
+                      if (Math.abs(roadKm - distanceKm) > 0.3) {
+                        setDistanceKm(roadKm);
+                      }
+                    }}
+                    activeModeFilter={mapModeFilter}
+                    trafficFactor={trafficFactor}
+                  />
+                </div>
+
+                {/* SDG 13 Impact & Actionable Steps */}
+                <div className="gm-panel">
+                  <h2 className="gm-panel-title">SDG 13 Impact & Actionable Steps</h2>
+                  <div className="gm-sdg-callout">
+                    <CheckCircle2 size={16} />
+                    <span>
+                      Choosing Metro or EV Bus saves up to <strong>{calcResult.monthlySavedKg} kg CO₂</strong>/month!
+                    </span>
+                  </div>
+                  <div className="gm-muted-sm" style={{ marginTop: 8 }}>
+                    SDG 13 Student Challenge — 85% towards Campus Green Badge
+                  </div>
+                  <div className="gm-progress-track" style={{ marginTop: 8 }}>
+                    <div className="gm-progress-fill" style={{ width: '85%' }} />
+                  </div>
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+
+        {/* TAB 2: JOURNEY CALCULATOR */}
+        {activeTab === 'calculator' && calcResult && (
+          <section className="gm-panel">
+            <h2 className="gm-panel-title">Journey Calculator — Live Traffic, EV & Cab Fare Engine</h2>
+            <p className="gm-muted">
+              Adjust distance, traffic congestion multiplier, and compare every commute option + Uber/Ola/Rapido fares.
+            </p>
+            <div className="gm-two-col">
+              <div className="gm-field">
+                <label>Journey Distance (km): {distanceKm.toFixed(1)} km</label>
+                <input
+                  type="range"
+                  min="1"
+                  max="50"
+                  step="0.5"
+                  value={distanceKm}
+                  onChange={(e) => setDistanceKm(Number(e.target.value))}
+                  className="gm-slider"
+                />
+              </div>
+              <div className="gm-field">
+                <label>Traffic Factor ({trafficFactor.toFixed(2)}x)</label>
+                <input
+                  type="range"
+                  min="0.8"
+                  max="1.7"
+                  step="0.05"
+                  value={trafficFactor}
+                  onChange={(e) => setTrafficFactor(Number(e.target.value))}
+                  className="gm-slider"
+                />
+              </div>
+            </div>
+
+            <div className="gm-table-wrap">
+              <table className="gm-table">
+                <thead>
+                  <tr>
+                    <th>Mode</th>
+                    <th>CO₂e (kg)</th>
+                    <th>Est. Cost</th>
+                    <th>Est. Time</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {calcResult.options.map((o) => (
+                    <tr key={o.id}>
+                      <td>
+                        <strong>{o.title}</strong> — <span className="gm-muted-sm">{o.subtitle}</span>
+                      </td>
+                      <td>{o.emissionsKg} kg</td>
+                      <td>₹{o.costInr}</td>
+                      <td>{o.timeMins} mins</td>
+                      <td>
+                        {(o.id === 'car' || o.id === 'ev_car') && (
+                          <button
+                            type="button"
+                            className="gm-mini-btn"
+                            onClick={() => setCabModalOpen(true)}
+                          >
+                            Compare Cabs
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 3: MULTI-LEG PLANNER */}
+        {activeTab === 'multileg' && (
+          <section className="gm-panel">
+            <h2 className="gm-panel-title">Multi-Leg Commute & Emissions Target Planner</h2>
+            <p className="gm-muted">
+              Combine feeder EV buses, Metro corridors, and campus legs to stay under your student CO₂e budget.
+            </p>
+
+            <div className="gm-two-col" style={{ marginBottom: 16 }}>
+              <div className="gm-field">
+                <label>Target Emissions Cap (kg CO₂e): {emissionTargetKg.toFixed(2)} kg</label>
+                <input
+                  type="range"
+                  min="0.1"
+                  max="2.5"
+                  step="0.05"
+                  value={emissionTargetKg}
+                  onChange={(e) => setEmissionTargetKg(Number(e.target.value))}
+                  className="gm-slider"
+                />
+              </div>
+              <div className="gm-stat-box">
+                <div>
+                  Total Leg Distance: <strong>{multiLegSummary.totalKm.toFixed(1)} km</strong>
+                </div>
+                <div>
+                  Total Estimated Emissions:{' '}
+                  <strong className={multiLegSummary.exceeds ? 'text-red' : 'text-green'}>
+                    {multiLegSummary.totalKg} kg CO₂e
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            {legs.map((leg) => (
+              <div key={leg.id} className="gm-leg-row">
+                <input
+                  type="text"
+                  value={leg.legName}
+                  onChange={(e) =>
+                    setLegs((prev) =>
+                      prev.map((item) => (item.id === leg.id ? { ...item, legName: e.target.value } : item))
+                    )
+                  }
+                  className="gm-input"
+                />
+                <select
+                  value={leg.mode}
+                  onChange={(e) =>
+                    setLegs((prev) =>
+                      prev.map((item) => (item.id === leg.id ? { ...item, mode: e.target.value } : item))
+                    )
+                  }
+                  className="gm-select"
+                >
+                  <option value="ev_bus">Bengaluru EV Bus (0.022 kg/km)</option>
+                  <option value="metro">Metro (0.024 kg/km)</option>
+                  <option value="bus_diesel">Standard Bus (0.068 kg/km)</option>
+                  <option value="car_ev">EV Car (0.052 kg/km)</option>
+                  <option value="car_petrol">Petrol Car (0.182 kg/km)</option>
+                </select>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  value={leg.distanceKm}
+                  onChange={(e) =>
+                    setLegs((prev) =>
+                      prev.map((item) =>
+                        item.id === leg.id ? { ...item, distanceKm: Number(e.target.value) || 0 } : item
+                      )
+                    )
+                  }
+                  className="gm-num-input"
+                />
+                <button
+                  type="button"
+                  className="gm-icon-btn"
+                  onClick={() => setLegs((prev) => prev.filter((item) => item.id !== leg.id))}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              className="gm-top-btn"
+              style={{ marginTop: 12 }}
+              onClick={() =>
+                setLegs((prev) => [
+                  ...prev,
+                  {
+                    id: String(Date.now()),
+                    legName: `Leg ${prev.length + 1}: Campus Connection`,
+                    mode: 'ev_bus',
+                    distanceKm: 2.0
+                  }
+                ])
+              }
+            >
+              <Plus size={14} /> Add Journey Leg
+            </button>
+          </section>
+        )}
+
+        {/* TAB 4: EMISSIONS ANALYTICS */}
+        {activeTab === 'analytics' && calcResult && (
+          <section className="gm-panel">
+            <h2 className="gm-panel-title">Emissions Analytics — SDG 13 Comparison</h2>
+            <p className="gm-muted">
+              Lowest emission option: <strong>{calcResult.lowestEmissionOption.title}</strong> (
+              {calcResult.lowestEmissionOption.emissionsKg} kg CO₂e) vs Highest:{' '}
+              <strong>{calcResult.highestEmissionOption.title}</strong> (
+              {calcResult.highestEmissionOption.emissionsKg} kg CO₂e). Savings:{' '}
+              <strong>{calcResult.savedVsHighestKg} kg CO₂e</strong> ({calcResult.savedPercent}%).
+            </p>
+            <div className="gm-analytics-cards">
+              {calcResult.options.map((o) => (
+                <div key={o.id} className="gm-stat-card">
+                  <div className="gm-stat-label">{o.title}</div>
+                  <div className="gm-stat-num">{o.emissionsKg} kg CO₂e</div>
+                  <div className="gm-muted-sm">
+                    {o.timeMins} mins • ₹{o.costInr}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* TAB 5: SAVINGS TRACKER & BENGALURU EV BUSES */}
+        {activeTab === 'savings' && dataset && (
+          <section className="gm-panel">
+            <h2 className="gm-panel-title">Savings Tracker & Bengaluru EV Bus Corridors</h2>
+            <p className="gm-muted">
+              Active zero-tailpipe electric bus corridors in Bengaluru helping students cut daily commute emissions.
+            </p>
+            <div className="gm-ev-grid">
+              {dataset.bangaloreEvBuses.map((b) => (
+                <div key={b.routeCode} className="gm-ev-card">
+                  <div className="gm-ev-top">
+                    <span className="gm-badge-green">{b.routeCode}</span>
+                    <span className="gm-muted-sm">Every ~{b.headwayMins} mins</span>
+                  </div>
+                  <div className="gm-ev-corridor">{b.corridor}</div>
+                  <div className="gm-muted-sm">{b.fleetType}</div>
+                  <div className="gm-ev-foot">
+                    <span>Fare: {b.fareRangeInr}</span>
+                    <strong className="text-green">Saves ~{b.co2SavedPer10KmKg} kg / 10 km</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* TAB 6: LEADERBOARD & BADGES */}
+        {activeTab === 'leaderboard' && dataset && (
+          <section className="gm-panel">
+            <h2 className="gm-panel-title">Student Climate Leaderboard & SDG 13 Badges</h2>
+            <div className="gm-table-wrap">
+              <table className="gm-table">
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Student</th>
+                    <th>Department</th>
+                    <th>CO₂e Saved</th>
+                    <th>Badge</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dataset.leaderboard.map((row) => (
+                    <tr key={row.student}>
+                      <td>#{row.rank}</td>
+                      <td>
+                        <strong>{row.student}</strong>
+                      </td>
+                      <td>{row.dept}</td>
+                      <td>{row.co2SavedKg} kg CO₂e</td>
+                      <td>
+                        <span className="gm-badge-green">{row.badge}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 7: SETTINGS */}
+        {activeTab === 'settings' && (
+          <section className="gm-panel">
+            <h2 className="gm-panel-title">Settings — Map APIs, EV Preferences & JSON Store</h2>
+            <p className="gm-muted">
+              This project uses 100% free, key-free open map & routing endpoints (OpenStreetMap tiles, Esri World Imagery satellite tiles, and OSRM road routing) paired with a local JSON backend (<code>server/data/commuteData.json</code>).
+            </p>
+            <div className="gm-settings-list">
+              <div>
+                <strong>Map Tiles (Roadmap):</strong> https://{'{s}'}.tile.openstreetmap.org/{'{z}'}/{'{x}'}/{'{y}'}.png (Free, No Key)
+              </div>
+              <div>
+                <strong>Map Tiles (Satellite):</strong> Esri World Imagery REST Tiles (Free, No Key)
+              </div>
+              <div>
+                <strong>Shortest Road Path Engine:</strong> OSRM Public Routing API (Free, No Key)
+              </div>
+              <div>
+                <strong>Backend Persistence:</strong> Express + <code>server/data/commuteData.json</code> on port 4000
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* Cab Comparison Modal (Uber / Ola / Rapido + EV Option + Official Redirect) */}
+      {calcResult && (
+        <CabComparisonModal
+          isOpen={cabModalOpen}
+          onClose={() => setCabModalOpen(false)}
+          origin={origin}
+          destination={destination}
+          distanceKm={calcResult.distanceKm}
+          quotes={calcResult.cabComparison.quotes}
+          bestPlatform={calcResult.cabComparison.bestPlatform}
+          effectivePitchRangeInr={calcResult.cabComparison.effectivePitchRangeInr}
+        />
+      )}
+    </div>
+  );
+}
