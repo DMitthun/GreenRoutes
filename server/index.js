@@ -228,6 +228,16 @@ app.post('/api/log-commute', (req, res) => {
   }
 });
 
+// Serve the production Vite build when deployed as a single web service.
+const clientDistPath = path.resolve(__dirname, '../dist');
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
+
 app.listen(PORT, () => {
   console.log(`SDG-13 Commute JSON API server running at http://localhost:${PORT}`);
 });
