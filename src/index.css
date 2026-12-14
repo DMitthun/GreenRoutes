@@ -50,6 +50,44 @@ body {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  perspective: 1400px;
+  transform-style: preserve-3d;
+}
+
+.gm-app button,
+.gm-app a,
+.gm-app input,
+.gm-app select,
+.gm-app [role="button"],
+.gm-app .leaflet-interactive,
+.gm-app .leaflet-marker-icon {
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  transition: transform 220ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms ease;
+}
+
+.gm-app button:not(:disabled):hover,
+.gm-app a:hover,
+.gm-app [role="button"]:hover {
+  transform: translate3d(0, -2px, 7px);
+}
+
+.gm-app button:not(:disabled):active,
+.gm-app a:active,
+.gm-app [role="button"]:active {
+  transform: translate3d(0, 2px, -8px) scale(.965);
+}
+
+.gm-depth-pop {
+  z-index: 3 !important;
+  animation: depth-pop 520ms cubic-bezier(.18,.82,.24,1) both !important;
+}
+
+@keyframes depth-pop {
+  0% { transform: translate3d(0, 3px, -12px) scale(.96); filter: brightness(.96); }
+  32% { transform: translate3d(0, -4px, 14px) scale(1.045); filter: brightness(1.06); }
+  68% { transform: translate3d(0, 1px, -3px) scale(.99); }
+  100% { transform: translate3d(0, 0, 0) scale(1); filter: none; }
 }
 
 .gm-world-backdrop {
@@ -469,6 +507,13 @@ body {
   border-radius: 12px;
   padding: 16px;
   color: var(--text);
+  transform: translateZ(0);
+  transition: transform 240ms cubic-bezier(.2,.8,.2,1), box-shadow 240ms ease;
+}
+
+.gm-panel:hover {
+  transform: perspective(1100px) translateZ(4px) rotateX(.12deg);
+  box-shadow: 0 10px 26px rgba(3, 19, 32, .11);
 }
 
 .gm-panel-title {
