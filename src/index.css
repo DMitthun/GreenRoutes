@@ -277,6 +277,7 @@ body {
   max-width: 1520px;
   position: relative;
   z-index: 1;
+  color: #edf7ff;
 }
 
 .gm-topbar {
@@ -367,6 +368,7 @@ body {
   border-radius: 12px;
   padding: 14px 16px;
   border-top: 3px solid var(--green);
+  color: var(--text);
 }
 
 .kpi-amber {
@@ -466,6 +468,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px;
+  color: var(--text);
 }
 
 .gm-panel-title {
