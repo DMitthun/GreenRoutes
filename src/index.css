@@ -36,54 +36,101 @@
 body {
   margin: 0;
   font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  background: var(--bg);
+  background: #061522;
   color: var(--text);
-  background-image: radial-gradient(ellipse at 8% 15%, rgba(15, 157, 88, 0.075), transparent 42%), radial-gradient(ellipse at 90% 82%, rgba(26, 115, 232, 0.055), transparent 38%);
+  background-image: radial-gradient(ellipse at 15% 15%, rgba(10, 112, 132, .35), transparent 48%), radial-gradient(ellipse at 88% 78%, rgba(10, 118, 83, .28), transparent 42%), linear-gradient(135deg, #061522, #081b2b 52%, #061522);
   background-attachment: fixed;
 }
 
 .gm-app {
   display: flex;
   min-height: 100vh;
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
   position: relative;
   isolation: isolate;
   overflow: hidden;
 }
 
-.gm-app::before,
-.gm-app::after {
-  content: '';
+.gm-world-backdrop {
   position: fixed;
   z-index: 0;
+  inset: 0;
   pointer-events: none;
-  border: 1px solid rgba(15, 157, 88, 0.10);
-  border-radius: 48% 52% 60% 40%;
-  width: 540px;
-  height: 540px;
-  right: -220px;
-  top: 13vh;
-  box-shadow: 0 0 0 30px rgba(15, 157, 88, 0.025), 0 0 0 66px rgba(15, 157, 88, 0.022), 0 0 0 112px rgba(15, 157, 88, 0.018);
-  animation: commute-drift 34s ease-in-out infinite alternate;
+  overflow: hidden;
+  opacity: .95;
+  background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(2, 12, 22, .35));
 }
 
-.gm-app::after {
-  width: 360px;
-  height: 360px;
-  left: 26%;
-  right: auto;
-  top: auto;
-  bottom: -240px;
-  border-color: rgba(26, 115, 232, 0.09);
-  box-shadow: 0 0 0 26px rgba(26, 115, 232, 0.022), 0 0 0 60px rgba(26, 115, 232, 0.018);
-  animation-duration: 42s;
-  animation-direction: alternate-reverse;
+.gm-world-backdrop svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 620px;
+  filter: drop-shadow(0 0 10px rgba(49, 211, 205, .10));
+  animation: world-float 32s ease-in-out infinite alternate;
 }
 
-@keyframes commute-drift {
-  from { transform: translate3d(-16px, -12px, 0) rotate(-5deg); }
-  to { transform: translate3d(24px, 20px, 0) rotate(8deg); }
+.gm-world-grid path {
+  fill: rgba(17, 128, 145, .055);
+  stroke: rgba(94, 211, 224, .24);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.gm-world-links path {
+  fill: none;
+  stroke: rgba(82, 195, 213, .30);
+  stroke-width: 1.15;
+  stroke-dasharray: 2 10;
+  vector-effect: non-scaling-stroke;
+}
+
+.gm-world-route {
+  fill: none;
+  stroke: url(#routeGlow);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 2 16;
+  filter: drop-shadow(0 0 8px rgba(69, 230, 194, .8));
+  vector-effect: non-scaling-stroke;
+  animation: route-current 9s linear infinite;
+}
+
+.gm-world-nodes circle {
+  fill: #72ffd2;
+  stroke: rgba(123, 255, 223, .5);
+  stroke-width: 6;
+  paint-order: stroke;
+  filter: drop-shadow(0 0 9px rgba(69, 230, 194, .8));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: node-breathe 3.4s ease-in-out infinite alternate;
+}
+
+.gm-world-nodes circle:nth-child(3n) { animation-delay: -1.3s; }
+.gm-world-nodes circle:nth-child(3n + 1) { animation-delay: -2.2s; }
+
+.gm-world-scan {
+  position: absolute;
+  inset: -35% auto -35% -35%;
+  width: 28%;
+  background: linear-gradient(90deg, transparent, rgba(61, 228, 202, .035), transparent);
+  transform: skewX(-18deg);
+  animation: world-scan 18s ease-in-out infinite;
+}
+
+@keyframes route-current { to { stroke-dashoffset: -144; } }
+@keyframes node-breathe { from { opacity: .56; transform: scale(.82); } to { opacity: 1; transform: scale(1.15); } }
+@keyframes world-scan { 0%, 100% { left: -35%; opacity: 0; } 18%, 72% { opacity: 1; } 55% { left: 110%; } }
+@keyframes world-float { from { transform: translate3d(-.5%, -.3%, 0) scale(1); } to { transform: translate3d(.5%, .3%, 0) scale(1.025); } }
+
+.gm-app.dark .gm-world-backdrop { opacity: 1; }
+
+@media (max-width: 780px) {
+  .gm-world-backdrop { opacity: .72; }
+  .gm-world-backdrop svg { width: 150%; max-width: none; left: -24%; }
 }
 
 /* Sidebar */
