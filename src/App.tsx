@@ -414,7 +414,7 @@ export default function App() {
     control.classList.remove('gm-depth-pop');
     void control.offsetWidth;
     control.classList.add('gm-depth-pop');
-    window.setTimeout(() => control.classList.remove('gm-depth-pop'), 540);
+    window.setTimeout(() => control.classList.remove('gm-depth-pop'), 820);
   };
 
   return (
