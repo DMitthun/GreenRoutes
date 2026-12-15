@@ -1,20 +1,15 @@
 # EcoRoutes v2 — Emissions-first Bengaluru mobility twin
 
-This release adds a climate-first EcoRoutes dashboard as a self-contained project archive.
+This branch contains the EcoRoutes v2 release notes. The runnable project ZIP is attached separately in the ChatGPT conversation; it has not yet been committed as source files to this repository.
 
-- React + TypeScript frontend, Express + JSON backend
+The project archive includes:
+- React + TypeScript frontend and Express + JSON backend
+- Uploaded visual reference image as an atmospheric dashboard background
 - Satellite / normal interactive map, A/B route pins and OSRM road geometry
 - OpenStreetMap EV charging points in the selected route corridor
 - EV / petrol / BMTC-style bus / metro / two-wheeler / walk emissions comparison
 - Green EV theme, warmer high-emission theme and animated exhaust haze
-- Working navigation modules, fare estimates, time and cost comparison
+- Sidebar navigation modules, indicative fares, time and cost comparison
 - CSV export and transparent illustrative emission factors
 
-The complete project is supplied in `EcoRoutes-v2.zip.b64` in this folder. Decode it with:
-
-```sh
-base64 -d EcoRoutes-v2.zip.b64 > EcoRoutes-v2.zip
-unzip EcoRoutes-v2.zip
-```
-
-See the archive README for setup, data assumptions and limitations.
+See the archive README for setup, assumptions and limitations.
